@@ -1,6 +1,7 @@
 import { env } from "next-runtime-env";
 import { getUserAgent } from "@/utils/userAgent";
 import { apiVersion as version } from "@/utils/version";
+import HtmlBookScraper from "./book-scraper-fallback";
 
 const GRAPHQL_URL =
   env("NEXT_PUBLIC_GRAPHQL_ENDPOINT") ||
@@ -8,6 +9,8 @@ const GRAPHQL_URL =
 
 const API_KEY =
   env("NEXT_PUBLIC_GRAPHQL_API_KEY") || "da2-d2fyuybwsbf3poyquvbp2mbiwu";
+
+const USE_HTML_FALLBACK = env("NEXT_PUBLIC_USE_HTML_FALLBACK") === "true";
 
 // Extract the legacy ID from the Goodreads book URL.
 const legacyIdFromURL = (url) => {
@@ -115,11 +118,16 @@ const graphqlRequest = async (query, variables, userAgent) => {
 };
 
 const BookScraper = async (req, res) => {
+  if (USE_HTML_FALLBACK) {
+    return HtmlBookScraper(req, res);
+  }
+
   if (req.method !== "POST") {
     res.statusCode = 405;
     return res.json({
       status: "Error 405 - Method Not Allowed",
-      version: version,
+      version,
+      type: "graphql",
     });
   }
 
@@ -138,12 +146,8 @@ const BookScraper = async (req, res) => {
     const bookData = data?.getBookByLegacyId;
 
     if (!bookData) {
-      res.statusCode = 504;
-      return res.json({
-        status: "Error - Book not found",
-        version: version,
-        scrapeURL,
-      });
+      console.warn("GraphQL book not found; falling back to HTML scraper.");
+      return HtmlBookScraper(req, res);
     }
 
     const bookID = bookData.id;
@@ -200,6 +204,7 @@ const BookScraper = async (req, res) => {
     const result = {
       status: "Received",
       version: version,
+      type: "graphql",
       statusCode: 200,
       source: "https://github.com/nesaku/biblioreads",
       scrapeURL,
@@ -225,10 +230,10 @@ const BookScraper = async (req, res) => {
       publishDate: bookData.details?.publicationTime
         ? new Date(bookData.details.publicationTime).toDateString()
         : null,
-      publisher: bookData.details?.publisher,
-      language: bookData.details?.language.name,
-      asin: bookData.details?.asin,
-      isbn: bookData.details?.isbn,
+      publisher: bookData.details?.publisher ?? null,
+      language: bookData.details?.language?.name ?? null,
+      asin: bookData.details?.asin ?? null,
+      isbn: bookData.details?.isbn ?? null,
       isbn13: bookData.details?.isbn13 ?? null,
       related: [], // Moved to the SimilarBooks scraper
       reviews: [], // Moved to the Reviews scraper
@@ -241,17 +246,14 @@ const BookScraper = async (req, res) => {
     };
 
     if (!result.title) {
-      res.statusCode = 504;
+      console.warn("GraphQL book has no title; falling back to HTML scraper.");
+      return HtmlBookScraper(req, res);
     }
+    res.statusCode = 200;
     return res.json(result);
   } catch (error) {
-    console.error("Scraper error:", error);
-    res.statusCode = 404;
-    return res.json({
-      status: "Error - Invalid Query",
-      version: version,
-      scrapeURL,
-    });
+    console.error("GraphQL scraper failed; falling back to HTML scraper:", error);
+    return HtmlBookScraper(req, res);
   }
 };
 
