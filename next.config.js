@@ -13,6 +13,7 @@ const withSerwist = require("@serwist/next").default({
 
 const nextConfig = withSerwist({
   reactStrictMode: true,
+  serverExternalPackages: ["jsdom"],
   async rewrites() {
     return [
       {

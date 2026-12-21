@@ -7,9 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [4.8.0] - Dec 21, 2026
 
+### Added
+
+- Add experimental WAF resolver
+
 ### Changed
 
 - Update GraphQL API key
+- Fix scraper error on author pages - [(ISSUE)](https://github.com/nesaku/BiblioReads/issues/56)
 
 ## [4.7.0] - Dec 5, 2026
 
