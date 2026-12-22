@@ -1,4 +1,5 @@
 import { createHash, timingSafeEqual } from "crypto";
+import { apiVersion } from "@/utils/version";
 
 const PROXY_TIMEOUT_MS = 25_000;
 
@@ -90,12 +91,20 @@ export const proxyWafResolverRequest = async (queryURL) => {
       headers: {
         "Content-Type": "application/json",
         Authorization: `Bearer ${secret}`,
-        "User-Agent": "BiblioReads-WAF-Resolver/1",
+        "User-Agent": apiVersion,
       },
       body: JSON.stringify({ queryURL }),
-      redirect: "error",
+      redirect: "manual",
       signal: controller.signal,
     });
+
+    if (
+      response.type === "opaqueredirect" ||
+      response.status === 0 ||
+      response.headers.has("location")
+    ) {
+      throw new Error("External WAF resolver returned a redirect.");
+    }
 
     const responseText = await response.text();
     let data;
