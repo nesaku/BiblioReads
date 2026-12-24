@@ -39,7 +39,6 @@ export const validateWafResolverURL = (value) => {
     url.port ||
     url.username ||
     url.password ||
-    url.search ||
     url.hash
   ) {
     throw new Error("Only HTTPS www.goodreads.com URLs are accepted.");

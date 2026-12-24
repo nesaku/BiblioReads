@@ -1,19 +1,36 @@
 import { getUserAgent } from "@/utils/userAgent";
 import { apiVersion as version } from "@/utils/version";
+import { resolveWafUrl } from "@/utils/wafResolver";
+import { proxyWafResolverRequest } from "@/utils/wafResolverProxy";
 
 const cheerio = require("cheerio");
 
 const QuotesSlugScraper = async (req, res) => {
   if (req.method === "POST") {
     const scrapeURL = req.body.queryURL.replaceAll(",", "/").split("&")[0];
+    let htmlString;
+
     try {
-      const response = await fetch(`${scrapeURL}`, {
-        method: "GET",
-        headers: new Headers({
-          "User-Agent": getUserAgent(),
-        }),
-      });
-      const htmlString = await response.text();
+      if (process.env.WAF_RESOLVER_URL) {
+        const proxy = await proxyWafResolverRequest(scrapeURL);
+
+        if (
+          !proxy.ok ||
+          proxy.data?.status !== "Received" ||
+          proxy.data?.scrapeURL !== scrapeURL ||
+          typeof proxy.data?.html !== "string"
+        ) {
+          throw new Error(
+            `External WAF resolver failed with status ${proxy.status}.`,
+          );
+        }
+
+        htmlString = proxy.data.html;
+      } else {
+        const resolved = await resolveWafUrl(scrapeURL, getUserAgent());
+        htmlString = resolved.html;
+      }
+
       const $ = cheerio.load(htmlString);
       const name = $("div.mainContent > div.mainContentFloat > h1").text();
       const quotes = $(
@@ -94,10 +111,10 @@ const QuotesSlugScraper = async (req, res) => {
         lastScraped: lastScraped,
       });
     } catch (error) {
-      res.statusCode = 404;
-      console.error("An error has occurred with the scraper.");
+      res.statusCode = 502;
+      console.error("An error has occurred with the scraper.", error);
       return res.json({
-        status: "Error - Invalid Query",
+        status: "Error - Resolver unavailable",
         version: version,
         scrapeURL: scrapeURL,
       });
