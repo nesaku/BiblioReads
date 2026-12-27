@@ -8,14 +8,24 @@ import QuotesResultData from "../../../components/quotespage/QuotesResultData";
 
 const Slug = () => {
   const router = useRouter();
-  const { slug } = router.query;
   const [scrapedData, setScrapedData] = useState({});
   const [error, setError] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
+  const slug =
+    typeof router.query.id === "string"
+      ? router.query.id
+      : Array.isArray(router.query.slug)
+        ? router.query.slug.join("/")
+        : router.query.slug;
 
   useEffect(() => {
     const abortController = new AbortController();
 
     const fetchData = async () => {
+      setIsLoading(true);
+      setError(false);
+      setScrapedData({});
+
       try {
         const res = await fetch(`/api/quotes/slug`, {
           method: "POST",
@@ -38,45 +48,58 @@ const Slug = () => {
           return;
         }
         setError(true);
+      } finally {
+        if (!abortController.signal.aborted) {
+          setIsLoading(false);
+        }
       }
     };
 
+    if (!router.isReady) {
+      return () => {
+        abortController.abort();
+      };
+    }
+
     if (slug) {
       fetchData();
+    } else {
+      setIsLoading(false);
+      setError(true);
     }
 
     return () => {
       abortController.abort();
     };
-  }, [slug]);
+  }, [router.isReady, slug]);
 
   return (
     <>
       <div className="bg-gradient-to-tr from-rose-50 to-rose-200 dark:bg-gradientedge text-gray-900 dark:text-gray-100 min-h-screen">
         <Header />
         {/* Show loader or error based on the scraper data response */}
-        {error && (
+        {error ? (
           <ErrorMessage
             status="500"
             url={`https://www.goodreads.com/quotes/tag/${slug}`}
           />
-        )}
-        {!error && (
+        ) : isLoading ? (
+          <Loader other={true} />
+        ) : (
           <>
-            {scrapedData.name === undefined && <Loader other={true} />}
-            {scrapedData.error && (
+            {scrapedData.error ? (
               <ErrorMessage
                 status="404"
                 url={`https://www.goodreads.com/quotes/tag/${slug}`}
               />
-            )}
-            {scrapedData.quotes && scrapedData.quotes.length === 0 && (
+            ) : scrapedData.quotes && scrapedData.quotes.length === 0 ? (
               <ErrorMessage
                 status="ScraperError"
                 url={`https://www.goodreads.com/quotes/tag/${slug}`}
               />
-            )}
-            {scrapedData && <QuotesResultData scrapedData={scrapedData} />}
+            ) : scrapedData.name !== undefined ? (
+              <QuotesResultData scrapedData={scrapedData} />
+            ) : null}
           </>
         )}
         <Footer />
